@@ -5,8 +5,8 @@ from collections import defaultdict
 
 MAP_SIZE_X = 16
 MAP_SIZE_Z = 16
-MAP_ORIGIN_X = 0
-MAP_ORIGIN_Z = 1000
+MAP_ORIGIN_X = math.floor(9000/16)*16
+MAP_ORIGIN_Z = math.floor(5000/16)*16
 GROUND_LEVEL = -12  # your y-coordinate when you are on the ground
 
 EMPTY = " "
@@ -103,27 +103,79 @@ class CityBlock:
 
                     for testX in range(self.x1, self.x1 + structure.chunkWidth):
                         for testZ in range(z, z + structure.chunkDepth):
-                            if testX >= MAP_SIZE_X or testZ >= MAP_SIZE_Z or CHUNK_CONTENTS[testX][testZ] != EMPTY:
+                            if testX < 0 or testZ < 0 or testX >= MAP_SIZE_X or testZ >= MAP_SIZE_Z or CHUNK_CONTENTS[testX][testZ] != EMPTY:
                                 structureFits = False
                     
                     if structureFits:
                         for testX in range(self.x1, self.x1 + structure.chunkWidth):
                             for testZ in range(z, z + structure.chunkDepth):
                                 CHUNK_CONTENTS[testX][testZ] = EAST_BUILDING
-                        self.structurePlacements.append(StructurePlacement(structure, testX, testZ))
+                        self.structurePlacements.append(StructurePlacement(structure, self.x1, z))
                 
 
 
 
         def west(): 
             for z in range(self.z1, self.z2):
-                CHUNK_CONTENTS[self.x2-1][z] = WEST_BUILDING
+                if CHUNK_CONTENTS[self.x2-1][z] != EMPTY:
+                    continue
+
+                for _ in range(0, MAX_PLACE_ATTEMPTS):
+                    structure = random.choice(WEST_FACING_STRUCTURES)
+
+                    structureFits = True
+
+                    for testX in range(self.x2 - structure.chunkWidth, self.x2):
+                        for testZ in range(z, z + structure.chunkDepth):
+                            if testX < 0 or testZ < 0 or testX >= MAP_SIZE_X or testZ >= MAP_SIZE_Z or CHUNK_CONTENTS[testX][testZ] != EMPTY:
+                                structureFits = False
+                    
+                    if structureFits:
+                        for testX in range(self.x2 - structure.chunkWidth, self.x2):
+                            for testZ in range(z, z + structure.chunkDepth):
+                                CHUNK_CONTENTS[testX][testZ] = WEST_BUILDING
+                        self.structurePlacements.append(StructurePlacement(structure, self.x2 - structure.chunkWidth, z))
         def north():
             for x in range(self.x1, self.x2):
-                CHUNK_CONTENTS[x][self.z1] = NORTH_BUILDING
+                if CHUNK_CONTENTS[x][self.z1] != EMPTY:
+                    continue
+
+                for _ in range(0, MAX_PLACE_ATTEMPTS):
+                    structure = random.choice(SOUTH_FACING_STRUCTURES)
+
+                    structureFits = True
+
+                    for testX in range(x, x + structure.chunkWidth):
+                        for testZ in range(self.z1, self.z1 + structure.chunkDepth):
+                            if testX < 0 or testZ < 0 or testX >= MAP_SIZE_X or testZ >= MAP_SIZE_Z or CHUNK_CONTENTS[testX][testZ] != EMPTY:
+                                structureFits = False
+                    
+                    if structureFits:
+                        for testX in range(x, x + structure.chunkWidth):
+                            for testZ in range(self.z1, self.z1 + structure.chunkDepth):
+                                CHUNK_CONTENTS[testX][testZ] = SOUTH_BUILDING
+                        self.structurePlacements.append(StructurePlacement(structure, x, self.z1))
+
         def south():
             for x in range(self.x1, self.x2):
-                CHUNK_CONTENTS[x][self.z2 - 1] = SOUTH_BUILDING
+                if CHUNK_CONTENTS[x][self.z2-1] != EMPTY:
+                    continue
+
+                for _ in range(0, MAX_PLACE_ATTEMPTS):
+                    structure = random.choice(NORTH_FACING_STRUCTURES)
+
+                    structureFits = True
+
+                    for testX in range(x, x + structure.chunkWidth):
+                        for testZ in range(self.z2 - structure.chunkDepth, self.z2):
+                            if testX < 0 or testZ < 0 or testX >= MAP_SIZE_X or testZ >= MAP_SIZE_Z or CHUNK_CONTENTS[testX][testZ] != EMPTY:
+                                structureFits = False
+                    
+                    if structureFits:
+                        for testX in range(x, x + structure.chunkWidth):
+                            for testZ in range(self.z2 - structure.chunkDepth, self.z2):
+                                CHUNK_CONTENTS[testX][testZ] = NORTH_BUILDING
+                        self.structurePlacements.append(StructurePlacement(structure, x, self.z2 - structure.chunkDepth))
 
         sides = [east, west, north, south]
         random.shuffle(sides)
@@ -196,6 +248,74 @@ def collect_city_blocks():
 
     return cityblocks
 
+def get_road_cmds(x, z):
+    cmds = []
+
+    # road surface
+    cmds.append("fill " + str(MAP_ORIGIN_X + x * 16) + " " + str(GROUND_LEVEL - 1) + " " + str(MAP_ORIGIN_Z + z * 16) + " " + str(MAP_ORIGIN_X + x * 16 + 15) + " " + str(GROUND_LEVEL - 1) + " " + str(MAP_ORIGIN_Z + z * 16 + 15) + " minecraft:cyan_terracotta ")
+
+    this = CHUNK_CONTENTS[x][z]
+    adjacent_tiles = [[EMPTY, this, EMPTY],[EMPTY, this, EMPTY],[EMPTY, this, EMPTY]]
+    for cx in range(x-1, x+2):
+        for cz in range(z-1, z+2):
+            if cx >= 0 and cx < MAP_SIZE_X and cz >= 0 and cz < MAP_SIZE_Z:
+                adjacent_tiles[cx-x+1][cz-z+1] = CHUNK_CONTENTS[cx-x+1][cz-z+1]
+
+    # sidewalk corners
+    if adjacent_tiles[0][0] != ROAD and adjacent_tiles[0][0] != WIDE_ROAD:
+        cmds.append("fill " + str(MAP_ORIGIN_X + x * 16) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16) + " " + str(MAP_ORIGIN_X + x * 16 + 1) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16 + 1) + " minecraft:smooth_stone_slab ")
+    if adjacent_tiles[2][0] != ROAD and adjacent_tiles[2][0] != WIDE_ROAD:
+        cmds.append("fill " + str(MAP_ORIGIN_X + x * 16 + 14) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16) + " " + str(MAP_ORIGIN_X + x * 16 + 15) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16 + 1) + " minecraft:smooth_stone_slab ")
+    if adjacent_tiles[0][2] != ROAD and adjacent_tiles[0][2] != WIDE_ROAD:
+        cmds.append("fill " + str(MAP_ORIGIN_X + x * 16) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16 + 14) + " " + str(MAP_ORIGIN_X + x * 16 + 1) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16 + 15) + " minecraft:smooth_stone_slab ")
+    if adjacent_tiles[2][2] != ROAD and adjacent_tiles[2][2] != WIDE_ROAD:
+        cmds.append("fill " + str(MAP_ORIGIN_X + x * 16 + 14) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16 + 14) + " " + str(MAP_ORIGIN_X + x * 16 + 15) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16 + 15) + " minecraft:smooth_stone_slab ")
+    
+    # sidewalk straights
+    if adjacent_tiles[0][1] != ROAD and adjacent_tiles[0][1] != WIDE_ROAD:
+        cmds.append("fill " + str(MAP_ORIGIN_X + x * 16) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16) + " " + str(MAP_ORIGIN_X + x * 16 + 1) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16 + 15) + " minecraft:smooth_stone_slab ")
+    if adjacent_tiles[2][1] != ROAD and adjacent_tiles[2][1] != WIDE_ROAD:
+        cmds.append("fill " + str(MAP_ORIGIN_X + x * 16 + 14) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16) + " " + str(MAP_ORIGIN_X + x * 16 + 15) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16 + 15) + " minecraft:smooth_stone_slab ")
+    if adjacent_tiles[1][0] != ROAD and adjacent_tiles[1][0] != WIDE_ROAD:
+        cmds.append("fill " + str(MAP_ORIGIN_X + x * 16) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16) + " " + str(MAP_ORIGIN_X + x * 16 + 15) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16 + 1) + " minecraft:smooth_stone_slab ")
+    if adjacent_tiles[1][2] != ROAD and adjacent_tiles[1][2] != WIDE_ROAD:
+        cmds.append("fill " + str(MAP_ORIGIN_X + x * 16) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16 + 14) + " " + str(MAP_ORIGIN_X + x * 16 + 15) + " " + str(GROUND_LEVEL) + " " + str(MAP_ORIGIN_Z + z * 16 + 15) + " minecraft:smooth_stone_slab ")
+
+
+    numCorners = 0
+    if adjacent_tiles[0][0] != ROAD and adjacent_tiles[0][0] != WIDE_ROAD:
+        numCorners+=1
+    if adjacent_tiles[2][0] != ROAD and adjacent_tiles[2][0] != WIDE_ROAD:
+        numCorners+=1
+    if adjacent_tiles[0][2] != ROAD and adjacent_tiles[0][2] != WIDE_ROAD:
+        numCorners+=1
+    if adjacent_tiles[2][2] != ROAD and adjacent_tiles[2][2] != WIDE_ROAD:
+        numCorners+=1
+
+    if this == WIDE_ROAD and numCorners != 1:
+        # wide road lines
+        if adjacent_tiles[2][1] == WIDE_ROAD:
+            cmds.append("fill " + str(MAP_ORIGIN_X + x * 16 + 8) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 2) + " " + str(MAP_ORIGIN_X + x * 16 + 8) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 5) + " minecraft:white_concrete ")
+            cmds.append("fill " + str(MAP_ORIGIN_X + x * 16 + 8) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 10) + " " + str(MAP_ORIGIN_X + x * 16 + 8) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 13) + " minecraft:white_concrete ")
+            cmds.append("fill " + str(MAP_ORIGIN_X + x * 16 + 15) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16) + " " + str(MAP_ORIGIN_X + x * 16 + 15) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 15) + " minecraft:yellow_terracotta ")
+
+        if adjacent_tiles[0][1] == WIDE_ROAD:
+            cmds.append("fill " + str(MAP_ORIGIN_X + x * 16 + 7) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 2) + " " + str(MAP_ORIGIN_X + x * 16 + 7) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 5) + " minecraft:white_concrete ")
+            cmds.append("fill " + str(MAP_ORIGIN_X + x * 16 + 7) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 10) + " " + str(MAP_ORIGIN_X + x * 16 + 7) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 13) + " minecraft:white_concrete ")
+            cmds.append("fill " + str(MAP_ORIGIN_X + x * 16) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16) + " " + str(MAP_ORIGIN_X + x * 16) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 15) + " minecraft:yellow_terracotta ")
+        
+        if adjacent_tiles[1][2] == WIDE_ROAD:
+            cmds.append("fill " + str(MAP_ORIGIN_X + x * 16 + 2) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 8) + " " + str(MAP_ORIGIN_X + x * 16 + 5) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 8) + " minecraft:white_concrete ")
+            cmds.append("fill " + str(MAP_ORIGIN_X + x * 16 + 10) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 8) + " " + str(MAP_ORIGIN_X + x * 16 + 13) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 8) + " minecraft:white_concrete ")
+            cmds.append("fill " + str(MAP_ORIGIN_X + x * 16) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 15) + " " + str(MAP_ORIGIN_X + x * 16 + 15) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 15) + " minecraft:yellow_terracotta ")
+
+        if adjacent_tiles[1][0] == WIDE_ROAD:
+            cmds.append("fill " + str(MAP_ORIGIN_X + x * 16 + 2) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 7) + " " + str(MAP_ORIGIN_X + x * 16 + 5) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 7) + " minecraft:white_concrete ")
+            cmds.append("fill " + str(MAP_ORIGIN_X + x * 16 + 10) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 7) + " " + str(MAP_ORIGIN_X + x * 16 + 13) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16 + 7) + " minecraft:white_concrete ")
+            cmds.append("fill " + str(MAP_ORIGIN_X + x * 16) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16) + " " + str(MAP_ORIGIN_X + x * 16 + 15) + " " + str(GROUND_LEVEL-1) + " " + str(MAP_ORIGIN_Z + z * 16) + " minecraft:yellow_terracotta ")
+
+    return cmds
+
 def clear_existing_output():
     import os
     try:
@@ -258,12 +378,13 @@ def main():
     # extract minecraft commands
     cmds = []
 
+    # TODO: find way to make players next to roads when their fill commands occur; divide into sections that each fit in render distance and give terrain private mcfunctions? 
     for x in range(0, MAP_SIZE_X):
         for z in range(0, MAP_SIZE_Z):
             if CHUNK_CONTENTS[x][z] == EMPTY:                
                 cmds.append("fill " + str(MAP_ORIGIN_X + x * 16) + " " + str(GROUND_LEVEL - 1) + " " + str(MAP_ORIGIN_Z + z * 16) + " " + str(MAP_ORIGIN_X + x * 16 + 15) + " " + str(GROUND_LEVEL - 1) + " " + str(MAP_ORIGIN_Z + z * 16 + 15) + " minecraft:coarse_dirt ")
             elif CHUNK_CONTENTS[x][z] == ROAD or CHUNK_CONTENTS[x][z] == WIDE_ROAD:
-                cmds.append("fill " + str(MAP_ORIGIN_X + x * 16) + " " + str(GROUND_LEVEL - 1) + " " + str(MAP_ORIGIN_Z + z * 16) + " " + str(MAP_ORIGIN_X + x * 16 + 15) + " " + str(GROUND_LEVEL - 1) + " " + str(MAP_ORIGIN_Z + z * 16 + 15) + " minecraft:cyan_terracotta ")
+                cmds.extend(get_road_cmds(x, z))
 
     for b in cityblocks:
         cmds.extend(b.get_building_commands())

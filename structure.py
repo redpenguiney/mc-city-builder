@@ -192,6 +192,9 @@ class Structure:
         self.chunkWidth = math.ceil(self.width/16)
         self.chunkDepth = math.ceil(self.depth/16)
 
+        # if self.chunkWidth > 1 or self.chunkDepth > 1:
+        #     print("YOOOOO")
+
         
     def get_place_commands(self, offsetX, offsetY, offsetZ):
         currentH = offsetY
