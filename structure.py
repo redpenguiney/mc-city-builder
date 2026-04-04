@@ -1,158 +1,113 @@
 import math
 import random
+from command import *
+from enum import Enum
+
+class TEMPLATEBLOCK(Enum):
+    WALL1 = "WALL1",
+    WALL2 = "WALL2",
+    ROOF1 = "ROOF1"
+    GLASS = "GLASS"
+    FLOOR1 = "FLOOR1"
+    STAIRS = "STAIRS"
+    DOOR1 = "DOOR1"
+    BED1 = "BED1"
+    LOGY = "LOGY"
+    WOOL1 = "WOOL1"
 
 class Placeable:
-    def __init__(self, data):
+    def __init__(self, blocks):
         # print("Loading ", data)
-        with open("structures/"+data, 'rb') as f:
-            f.read(4) #protocol, discard lol
-            f.read(int.from_bytes(f.read(4), "little")) # minecraft version, like i care
-            self.width = int.from_bytes(f.read(4), "little", signed=True)
-            self.height = int.from_bytes(f.read(4), "little", signed=True)
-            self.depth = int.from_bytes(f.read(4), "little", signed=True)
 
-            # reverseX = self.width < 0
-            # reverseZ = self.depth < 0
-            # if reverseZ:
-                # print("BE AWARE OF ", data, reverseX, reverseZ)
+        self.width = len(blocks)
+        self.height = len(blocks[0])
+        self.depth = len(blocks[0][0])
 
-            self.width = abs(self.width)
-            self.depth = abs(self.depth)
+        assert(self.width > 0)
+        assert(self.height > 0)
+        assert(self.depth > 0)
 
-            assert(self.width > 0)
-            assert(self.height > 0)
-            assert(self.depth > 0)
-            blockPalleteLength = int.from_bytes(f.read(4), "little")
-            self.pallet = []
-            # f.read(4)
-            i = 0
-            # print(blockPalleteLength)
-            while i < blockPalleteLength:
-                lenn = int.from_bytes(f.read(4), "little")
-                currentStr = f.read(lenn).decode()
+        class region:
+            def __init__(self, x1, y1, z1, x2, y2, z2, id):
+                self.x1 = x1
+                self.x2 = x2
+                self.y1 = y1
+                self.y2 = y2
+                self.z1 = z1
+                self.z2 = z2
+                self.id = str(id)     
+                assert(type(id) == str or type(id) == TEMPLATEBLOCK)               
 
-
-                currentStr = currentStr.replace("dark_oak_stairs", "DOSPLACEHOLDER")
-                currentStr = currentStr.replace("tinted_glass", "TGPLACEHOLDER")
-                currentStr = currentStr.replace("dark_oak_door", "DODPLACEHOLDER")
-
-
-                currentStr = currentStr.replace("light_gray_concrete", "WALL_TEMPLATE2")
-                currentStr = currentStr.replace("white_concrete", "WALL_TEMPLATE")
-                currentStr = currentStr.replace("red_concrete", "ROOF_TEMPLATE")
-                currentStr = currentStr.replace("glass", "GLASS_TEMPLATE")
-                currentStr = currentStr.replace("gray_concrete", "FLOOR_TEMPLATE")
-                currentStr = currentStr.replace("oak_stairs", "STAIR_TEMPLATE")
-                currentStr = currentStr.replace("oak_door", "DOOR_TEMPLATE")
-                currentStr = currentStr.replace("red_bed", "BED_TEMPLATE")
-                currentStr = currentStr.replace("spruce_log[axis=y]", "LOG_TEMPLATE")
-                currentStr = currentStr.replace("sponge", "WOOL_TEMPLATE")
-
-                currentStr = currentStr.replace("DOSPLACEHOLDER", "dark_oak_stairs")
-                currentStr = currentStr.replace("TGPLACEHOLDER", "tinted_glass")
-                currentStr = currentStr.replace("DODPLACEHOLDER", "dark_oak_door")
-
-                self.pallet.append(currentStr)
-
-                i += 4 + lenn
-                    
-
-            class region:
-                def __init__(self, x1, y1, z1, x2, y2, z2, id):
-                    self.x1 = x1
-                    self.x2 = x2
-                    self.y1 = y1
-                    self.y2 = y2
-                    self.z1 = z1
-                    self.z2 = z2
-                    self.id = id                    
-
-            regions = [[[None for k in range(self.depth)] for j in range(self.height)] for ii in range(self.width)]
-            x = 0
-            y = 0
-            z = 0
-            numPizzas = int.from_bytes(f.read(4), "little") #block run len
-            # print(numPizzas / 4, self.width * self.height * self.depth)
-            # print(self.pallet)
-            for _ in range(int(numPizzas / 4)):
-                assert(x != self.width)
-
-                b = f.read(4)
-                
-                
-                regions[x][y][z] = region(x, y, z, x, y, z, int.from_bytes(b, "little"))
-
-                z += 1
-                if z == self.depth:
-                    z = 0
-                    y += 1
-                    if y == self.height:
-                        y = 0
-                        x += 1
-
-            # if (reverseZ):
-            #     for x in range(0, self.width):
-            #         for y in range(0, self.height):
-            #             regions[x][y].reverse()
-            # if (reverseY):
-            #     for x in range(0, self.width):
-            #         regions[x].reverse()
-            # if (reverseX):
-            #     regions.reverse()
-
-            # z sweep
-            for x in range(0, self.width):
-                for y in range(0, self.height):
-                    currentRun: None|region = None
-                    for z in range(0, self.depth):
-
-                        if currentRun == regions[x][y][z]:
-                            continue
-
-                        if not currentRun: 
-                            currentRun = regions[x][y][z]
-                        elif currentRun.id == regions[x][y][z].id:
-                            regions[x][y][z] = currentRun
-                            currentRun.z2 += 1
-                        else:
-                            currentRun = regions[x][y][z]
-
-            # y sweep
-            for x in range(0, self.width):
+        regions = [[[None for k in range(self.depth)] for j in range(self.height)] for ii in range(self.width)]
+        for x in range(0, self.width):
+            for y in range(0, self.height):
                 for z in range(0, self.depth):
-                    currentRun: None|region = None
-                    for y in range(0, self.height):
-                        if currentRun == regions[x][y][z]:
-                            continue
-                        if not currentRun: 
-                            currentRun = regions[x][y][z]
-                        elif currentRun.id == regions[x][y][z].id and currentRun.x2 == regions[x][y][z].x2 and currentRun.z2 == regions[x][y][z].z2:
-                            regions[x][y][z] = currentRun
-                            currentRun.y2 = max(currentRun.y2, y)
-                            currentRun.y1 = min(currentRun.y1, y)
-                            # assert(currentRun.y2 >= currentRun.y1)
-                        else:
-                            currentRun = regions[x][y][z]
+                    regions[x][y][z] = region(x, y, z, x, y, z, blocks[x][y][z])
 
-            # x sweep
+
+        # if (reverseZ):
+        #     for x in range(0, self.width):
+        #         for y in range(0, self.height):
+        #             regions[x][y].reverse()
+        # if (reverseY):
+        #     for x in range(0, self.width):
+        #         regions[x].reverse()
+        # if (reverseX):
+        #     regions.reverse()
+
+        # z sweep
+        for x in range(0, self.width):
+            for y in range(0, self.height):
+                currentRun: None|region = None
+                for z in range(0, self.depth):
+
+                    if currentRun == regions[x][y][z]:
+                        continue
+
+                    if not currentRun: 
+                        currentRun = regions[x][y][z]
+                    elif currentRun.id == regions[x][y][z].id:
+                        regions[x][y][z] = currentRun
+                        currentRun.z2 += 1
+                    else:
+                        currentRun = regions[x][y][z]
+
+        # y sweep
+        for x in range(0, self.width):
             for z in range(0, self.depth):
+                currentRun: None|region = None
                 for y in range(0, self.height):
-                    currentRun: None|region = None
-                    for x in range(0, self.width):
-                        if currentRun == regions[x][y][z]:
-                            continue
-                        if not currentRun: 
-                            currentRun = regions[x][y][z]
-                        elif currentRun.id == regions[x][y][z].id and currentRun.y1 == regions[x][y][z].y1 and currentRun.y2 == regions[x][y][z].y2 and currentRun.z1 == regions[x][y][z].z1 and currentRun.z2 == regions[x][y][z].z2:
-                            regions[x][y][z] = currentRun
-                            currentRun.x2 = max(currentRun.x2, x)
-                            currentRun.x1 = min(currentRun.x1, regions[x][y][z].x1, x)
-                        else:
-                            currentRun = regions[x][y][z]
+                    if currentRun == regions[x][y][z]:
+                        continue
+                    if not currentRun: 
+                        currentRun = regions[x][y][z]
+                    elif currentRun.id == regions[x][y][z].id and currentRun.x2 == regions[x][y][z].x2 and currentRun.z2 == regions[x][y][z].z2:
+                        regions[x][y][z] = currentRun
+                        currentRun.y2 = max(currentRun.y2, y)
+                        currentRun.y1 = min(currentRun.y1, y)
+                        # assert(currentRun.y2 >= currentRun.y1)
+                    else:
+                        currentRun = regions[x][y][z]
 
-            
+        # x sweep
+        for z in range(0, self.depth):
+            for y in range(0, self.height):
+                currentRun: None|region = None
+                for x in range(0, self.width):
+                    if currentRun == regions[x][y][z]:
+                        continue
+                    if not currentRun: 
+                        currentRun = regions[x][y][z]
+                    elif currentRun.id == regions[x][y][z].id and currentRun.y1 == regions[x][y][z].y1 and currentRun.y2 == regions[x][y][z].y2 and currentRun.z1 == regions[x][y][z].z1 and currentRun.z2 == regions[x][y][z].z2:
+                        regions[x][y][z] = currentRun
+                        currentRun.x2 = max(currentRun.x2, x)
+                        currentRun.x1 = min(currentRun.x1, regions[x][y][z].x1, x)
+                    else:
+                        currentRun = regions[x][y][z]
 
-            self.regions = regions
+        
+
+        self.regions = regions
             
 
             
@@ -170,8 +125,77 @@ class Placeable:
                         continue
                     else:
                         handledRegions.append(regions[x][y][z])
-                        commands.append("fill " + str(offsetX + regions[x][y][z].x1) + " " + str(offsetY + regions[x][y][z].y1) + " " + str(offsetZ + regions[x][y][z].z1) + " " + str(offsetX + regions[x][y][z].x2) + " " + str(offsetY + regions[x][y][z].y2) + " " + str(offsetZ + regions[x][y][z].z2) + " " + self.pallet[regions[x][y][z].id])
+                        commands.append(
+                            fill_command(offsetX + regions[x][y][z].x1, offsetY + regions[x][y][z].y1, offsetZ + regions[x][y][z].z1, offsetX + regions[x][y][z].x2, offsetY + regions[x][y][z].y2, offsetZ + regions[x][y][z].z2, regions[x][y][z].id))
         return commands
+
+def PlaceableFromBlory(data):
+    with open("structures/"+data, 'rb') as f:
+        f.read(4) #protocol, discard lol
+        f.read(int.from_bytes(f.read(4), "little")) # minecraft version, like i care
+        width = int.from_bytes(f.read(4), "little", signed=True)
+        height = int.from_bytes(f.read(4), "little", signed=True)
+        depth = int.from_bytes(f.read(4), "little", signed=True)
+        width = abs(width)
+        depth = abs(depth)
+        assert(height > 0)
+        blockPalleteLength = int.from_bytes(f.read(4), "little")
+
+        pallet = []
+        i = 0
+        while i < blockPalleteLength:
+            lenn = int.from_bytes(f.read(4), "little")
+            currentStr = f.read(lenn).decode()
+
+
+            currentStr = currentStr.replace("dark_oak_stairs", "DOSPLACEHOLDER")
+            currentStr = currentStr.replace("tinted_glass", "TGPLACEHOLDER")
+            currentStr = currentStr.replace("dark_oak_door", "DODPLACEHOLDER")
+
+
+            currentStr = currentStr.replace("light_gray_concrete", TEMPLATEBLOCK.WALL2)
+            currentStr = currentStr.replace("white_concrete", TEMPLATEBLOCK.WALL1)
+            currentStr = currentStr.replace("red_concrete", TEMPLATEBLOCK.ROOF)
+            currentStr = currentStr.replace("glass", TEMPLATEBLOCK.GLASS)
+            currentStr = currentStr.replace("gray_concrete", TEMPLATEBLOCK.FLOOR1)
+            currentStr = currentStr.replace("oak_stairs", TEMPLATEBLOCK.STAIRS)
+            currentStr = currentStr.replace("oak_door", TEMPLATEBLOCK.DOOR1)
+            currentStr = currentStr.replace("red_bed", TEMPLATEBLOCK.BED1)
+            currentStr = currentStr.replace("spruce_log[axis=y]", TEMPLATEBLOCK.LOGY)
+            currentStr = currentStr.replace("sponge", TEMPLATEBLOCK.WOOL1)
+
+            currentStr = currentStr.replace("DOSPLACEHOLDER", "dark_oak_stairs")
+            currentStr = currentStr.replace("TGPLACEHOLDER", "tinted_glass")
+            currentStr = currentStr.replace("DODPLACEHOLDER", "dark_oak_door")
+
+            pallet.append(currentStr)
+
+            i += 4 + lenn          
+
+        blocks = [[[None for k in range(depth)] for j in range(height)] for ii in range(width)]
+        x = 0
+        y = 0
+        z = 0
+        numPizzas = int.from_bytes(f.read(4), "little") #block run len
+        # print(numPizzas / 4, self.width * self.height * self.depth)
+        # print(self.pallet)
+        for _ in range(int(numPizzas / 4)):
+            assert(x != self.width)
+
+            b = f.read(4)
+            
+            
+            blocks[x][y][z] = pallet[int.from_bytes(b, "little")]
+
+            z += 1
+            if z == depth:
+                z = 0
+                y += 1
+                if y == height:
+                    y = 0
+                    x += 1
+
+        return Placeable(blocks)
 
 class Structure:
     def __init__(self, bottoms: list[Placeable], tops: list[Placeable], middles: list[Placeable]):
@@ -233,19 +257,16 @@ class Structure:
 
         newCmds = []
         for cmd in cmds:
-           
-            
-
-            cmd = cmd.replace("WALL_TEMPLATE", newW)
-            cmd = cmd.replace("WALL_TEMPLATE2", newW2)
-            cmd = cmd.replace("ROOF_TEMPLATE", newR)
-            cmd = cmd.replace("GLASS_TEMPLATE", newG)
-            cmd = cmd.replace("FLOOR_TEMPLATE", newF)
-            cmd = cmd.replace("STAIR_TEMPLATE", newS)
-            cmd = cmd.replace("BED_TEMPLATE", newB)
-            cmd = cmd.replace("DOOR_TEMPLATE", newD)
-            cmd = cmd.replace("LOG_TEMPLATE", newL)
-            cmd = cmd.replace("WOOL_TEMPLATE", newWool)
+            cmd = cmd.replace(str(TEMPLATEBLOCK.WALL1), newW)
+            cmd = cmd.replace(str(TEMPLATEBLOCK.WALL2), newW2)
+            cmd = cmd.replace(str(TEMPLATEBLOCK.ROOF1), newR)
+            cmd = cmd.replace(str(TEMPLATEBLOCK.GLASS), newG)
+            cmd = cmd.replace(str(TEMPLATEBLOCK.FLOOR1), newF)
+            cmd = cmd.replace(str(TEMPLATEBLOCK.STAIRS), newS)
+            cmd = cmd.replace(str(TEMPLATEBLOCK.BED1), newB)
+            cmd = cmd.replace(str(TEMPLATEBLOCK.DOOR1), newD)
+            cmd = cmd.replace(str(TEMPLATEBLOCK.LOGY), newL)
+            cmd = cmd.replace(str(TEMPLATEBLOCK.WOOL1), newWool)
             newCmds.append(cmd)
 
         return newCmds
